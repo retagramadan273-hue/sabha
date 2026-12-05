@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>سبحة تفاعلية</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, "Segoe UI", Tahoma, sans-serif; }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      background: #f3f6f4;
+      color: #16261d;
+      padding: 16px;
+    }
+    .card {
+      width: 100%;
+      max-width: 400px;
+      background: #ffffff;
+      border-radius: 20px;
+      padding: 24px;
+      box-shadow: 0 10px 30px rgba(22, 38, 29, 0.08);
+      text-align: center;
+    }
+    .top-bar {
+      display: flex;
+      justify-content: flex-end;
+      margin-bottom: 10px;
+    }
+    .sound-btn {
+      background: #f3f6f4;
+      border: 1px solid #d5dfd9;
+      color: #16261d;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 13px;
+      cursor: pointer;
+    }
+    select {
+      width: 100%;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid #d5dfd9;
+      background: #fafcfb;
+      font-size: 16px;
+      color: #16261d;
+      margin-bottom: 20px;
+    }
+    .count {
+      font-size: 64px;
+      font-weight: 700;
+      line-height: 1.1;
+      margin: 12px 0 24px;
+      color: #1b5e3a;
+    }
+    .tap-btn {
+      width: 100%;
+      padding: 18px;
+      font-size: 20px;
+      font-weight: 700;
+      border: none;
+      border-radius: 16px;
+      background: #1b5e3a;
+      color: #ffffff;
+      cursor: pointer;
+      transition: transform 0.08s ease, background 0.15s ease;
+    }
+    .tap-btn:active {
+      transform: scale(0.98);
+      background: #14482c;
+    }
+    .reset-btn {
+      margin-top: 14px;
+      background: transparent;
+      border: 1px solid #d5dfd9;
+      color: #4a5d52;
+      padding: 10px 16px;
+      border-radius: 12px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    .note {
+      margin-top: 18px;
+      font-size: 12px;
+      color: #677a6f;
+    }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <div class="top-bar">
+      <button class="sound-btn" id="soundToggle" type="button">الصوت: مفعل</button>
+    </div>
+
+    <select id="dhikrSelect" aria-label="اختر الذكر">
+      <option value="سبحان الله وبحمده">سبحان الله وبحمده</option>
+      <option value="الحمد لله">الحمد لله</option>
+      <option value="لا إله إلا الله">لا إله إلا الله</option>
+      <option value="الله أكبر">الله أكبر</option>
+      <option value="أستغفر الله العظيم">أستغفر الله العظيم</option>
+    </select>
+
+    <div class="count" id="countDisplay">0</div>
+
+    <button class="tap-btn" id="tapBtn" type="button">سبّح (+1)</button>
+    <br />
+    <button class="reset-btn" id="resetBtn" type="button">تصفير العداد</button>
+
+    <p class="note">عدادك محفوظ على جهازك فقط ولا يرسل أي إشعارات.</p>
+  </main>
+
+  <script>
+    const dhikrSelect = document.getElementById("dhikrSelect");
+    const countDisplay = document.getElementById("countDisplay");
+    const tapBtn = document.getElementById("tapBtn");
+    const resetBtn = document.getElementById("resetBtn");
+    const soundToggle = document.getElementById("soundToggle");
+
+    const STORAGE_KEY = "personal_tasbih_counts_v1";
+    const DHIKR_KEY = "personal_tasbih_selected_dhikr_v1";
+    const SOUND_KEY = "personal_tasbih_sound_enabled_v1";
+
+    let soundEnabled = localStorage.getItem(SOUND_KEY) !== "false";
+    let audioCtx = null;
+
+    function updateSoundLabel() {
+      soundToggle.textContent = soundEnabled ? "الصوت: مفعل" : "الصوت: مكتوم";
+    }
+
+    function playSoftClick() {
+      if (!soundEnabled) return;
+      try {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (!AudioContextClass) return;
+        if (!audioCtx) audioCtx = new AudioContextClass();
+        if (audioCtx.state === "suspended") audioCtx.resume();
+
+        const now = audioCtx.currentTime;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(520, now);
+        osc.frequency.exponentialRampToValueAtTime(260, now + 0.045);
+
+        gain.gain.setValueAtTime(0.08, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+
+        osc.start(now);
+        osc.stop(now + 0.05);
+      } catch {
+        // تجاهل الخطأ إذا منع المتصفح الصوت
+      }
+    }
+
+    function triggerLightHaptic() {
+      try {
+        if (typeof navigator.vibrate === "function") {
+          navigator.vibrate(18);
+        }
+      } catch {
+        // تجاهل الخطأ على الأجهزة غير الداعمة
+      }
+    }
+
+    function loadCounts() {
+      try {
+        return JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+      } catch {
+        return {};
+      }
+    }
+
+    function saveCounts(counts) {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(counts));
+    }
+
+    const savedDhikr = localStorage.getItem(DHIKR_KEY);
+    if (savedDhikr && [...dhikrSelect.options].some(o => o.value === savedDhikr)) {
+      dhikrSelect.value = savedDhikr;
+    }
+
+    function render() {
+      const counts = loadCounts();
+      const currentDhikr = dhikrSelect.value;
+      countDisplay.textContent = counts[currentDhikr] || 0;
+    }
+
+    tapBtn.addEventListener("click", () => {
+      const counts = loadCounts();
+      const currentDhikr = dhikrSelect.value;
+      counts[currentDhikr] = (counts[currentDhikr] || 0) + 1;
+      saveCounts(counts);
+      render();
+      playSoftClick();
+      triggerLightHaptic();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      const counts = loadCounts();
+      const currentDhikr = dhikrSelect.value;
+      counts[currentDhikr] = 0;
+      saveCounts(counts);
+      render();
+    });
+
+    dhikrSelect.addEventListener("change", () => {
+      localStorage.setItem(DHIKR_KEY, dhikrSelect.value);
+      render();
+    });
+
+    soundToggle.addEventListener("click", () => {
+      soundEnabled = !soundEnabled;
+      localStorage.setItem(SOUND_KEY, String(soundEnabled));
+      updateSoundLabel();
+      if (soundEnabled) playSoftClick();
+    });
+
+    updateSoundLabel();
+    render();
+  </script>
+</body>
+</html>
